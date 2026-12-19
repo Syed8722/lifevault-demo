@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getDaysUntilExpiry } from "@/components/vault-document-manager";
+import type { DemoDocumentSummary } from "@/components/demo-types";
 
 type ExpiringDocument = {
   id: string;
@@ -12,10 +13,19 @@ type ExpiringDocument = {
   isExpiryReminderDue: boolean;
 };
 
-export function DocumentExpiryReminders({ isDemo }: { isDemo: boolean }) {
+export function DocumentExpiryReminders({
+  isDemo,
+  demoDocuments = [],
+}: {
+  isDemo: boolean;
+  demoDocuments?: DemoDocumentSummary[];
+}) {
   const [documents, setDocuments] = useState<ExpiringDocument[]>([]);
   const [loading, setLoading] = useState(!isDemo);
   const [error, setError] = useState("");
+  const demoReminders = demoDocuments
+    .filter((document) => document.isExpiryReminderDue && document.expiryDate)
+    .sort((left, right) => (left.expiryDate ?? "").localeCompare(right.expiryDate ?? ""));
 
   useEffect(() => {
     if (isDemo) {
@@ -61,9 +71,27 @@ export function DocumentExpiryReminders({ isDemo }: { isDemo: boolean }) {
         </p>
       </div>
       {isDemo ? (
-        <p className="mt-5 rounded-xl bg-[#fafbfa] px-4 py-5 text-sm text-[#87938a]">
-          Reminder delivery is not enabled in the demo. Add an expiry date in the Vault to see the temporary reminder status.
-        </p>
+        demoReminders.length ? (
+          <div className="mt-4 divide-y divide-[#edf1ed]">
+            {demoReminders.map((document) => (
+              <article key={document.id} className="flex items-center gap-3 py-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fbf2e7] text-[#9a5c19]" aria-hidden="true">
+                  ◷
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-[#34443a]">{document.title}</p>
+                  <p className="mt-1 truncate text-xs text-[#87938a]">
+                    {document.fileName} · {expiryStatus(document.expiryDate)}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-5 rounded-xl bg-[#fafbfa] px-4 py-5 text-sm text-[#87938a]">
+            No documents need an expiry reminder right now. Reminders are temporary and do not send notifications.
+          </p>
+        )
       ) : error ? (
         <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {error}

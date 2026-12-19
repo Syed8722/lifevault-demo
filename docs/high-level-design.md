@@ -11,8 +11,8 @@ authentication BFF, and backend configuration from the demo deployment.
 ```text
 Visitor browser
   ├─ Static Next.js-compatible UI (App Router via vinext)
-  ├─ Temporary income, expense, and insight state (React memory)
-  ├─ Temporary family profiles and photo blob URLs (browser memory)
+  ├─ Temporary income/expense state and current-month insights (React memory)
+  ├─ Temporary reminder and family-profile state (React memory)
   └─ Temporary document File objects + blob preview URLs (browser memory)
              │
              └─ Cloudflare Workers + Workers Static Assets
@@ -26,11 +26,12 @@ do not make a network request.
 
 - `src/app/page.tsx`: demo entry route.
 - `src/components/demo-app.tsx`: visitor entry and anonymous demo workspace wrapper.
-- `src/components/dashboard-home.tsx`: shared dashboard presentation.
-- `src/components/expense-manager.tsx`: browser-only income, expense, and summary state in demo mode.
-- `src/components/dashboard-home.tsx`: temporary family profile creation and photo previews.
+- `src/components/dashboard-home.tsx`: dashboard summaries and in-memory state coordination.
+- `src/components/expense-manager.tsx`: browser-only income/expense CRUD, filtering, and summaries.
+- `src/components/family-profile-manager.tsx`: temporary family CRUD and photo previews.
+- `src/components/reminder-manager.tsx`: temporary reminders, computed statuses, and due-date ordering.
 - `src/components/vault-document-manager.tsx`: ephemeral local file selection, metadata, preview,
-  download, and removal.
+  download, search/filter, expiry reminders, and removal.
 - `cloudflare.config.ts` and `vite.config.ts`: Cloudflare Workers build/runtime configuration.
 
 ## State and privacy
@@ -38,10 +39,15 @@ do not make a network request.
 - No application state is written to cookies, local storage, IndexedDB, or the server.
 - Income and expense records stay in React memory; only expenses are supported by the separate
   authenticated product API today.
+- The overview derives current-month income, expenses, net cash flow, categories, and recent activity
+  from the active in-memory transaction state.
+- Reminders are date-based UI records only. Upcoming, due, overdue, and completed status is computed
+  in the browser; the demo sends no push notifications or background jobs.
 - Family profile details stay in React memory. Selected photos use temporary blob URLs and are never
   uploaded.
 - Selected files are held as browser `File` objects and exposed to preview/download using temporary
-  blob URLs; URLs are revoked when removed or when the component unmounts.
+  blob URLs; URLs are revoked when removed or when the component unmounts. Search and type/expiry
+  filters run locally, and document metadata shown in the overview is derived from the same state.
 - Refresh/close clears all demo state.
 - Browser memory is not an encrypted vault. The UI must keep warning against using sensitive files.
 - The presentation still contains authenticated-product paths for non-demo use, but the demo entry

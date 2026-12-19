@@ -3,15 +3,21 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
-  type ChangeEvent,
-  type FormEvent,
 } from "react";
 import Image from "next/image";
 import { DocumentExpiryReminders } from "@/components/document-expiry-reminders";
+import { FamilyProfileManager } from "@/components/family-profile-manager";
 import { ExpenseManager } from "@/components/expense-manager";
-import { VaultDocumentManager } from "@/components/vault-document-manager";
+import { getReminderStatus, ReminderManager } from "@/components/reminder-manager";
+import { getDaysUntilExpiry, VaultDocumentManager } from "@/components/vault-document-manager";
+import type {
+  DemoDocumentSummary,
+  DemoFamilyProfile,
+  DemoReminder,
+  MoneyEntry,
+  MonthlyInsights,
+} from "@/components/demo-types";
 
 type DashboardUser = {
   id: string;
@@ -23,20 +29,6 @@ type DashboardWorkspace = {
   id: string;
   name: string;
   createdAt: string;
-};
-
-type MonthlyInsights = {
-  month: string;
-  totalAmountPaise: number;
-  expenseCount: number;
-  byCategory: { category: string; amountPaise: number }[];
-};
-
-type FamilyProfile = {
-  id: string;
-  name: string;
-  relationship: string;
-  photoUrl: string | null;
 };
 
 type Section = "Overview" | "Money" | "Vault" | "Reminders" | "Family";
@@ -53,7 +45,7 @@ const primaryActions: Record<Section, { label: string; target: Section }> = {
   Overview: { label: "Add a transaction", target: "Money" },
   Money: { label: "Add a transaction", target: "Money" },
   Vault: { label: "Add a document", target: "Vault" },
-  Reminders: { label: "Review expiry reminders", target: "Reminders" },
+  Reminders: { label: "Add a reminder", target: "Reminders" },
   Family: { label: "Add a family profile", target: "Family" },
 };
 
@@ -71,20 +63,25 @@ export function DashboardHome({
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [showDocumentForm, setShowDocumentForm] = useState(false);
   const [showFamilyForm, setShowFamilyForm] = useState(false);
-  const [familyCount, setFamilyCount] = useState(0);
+  const [showReminderForm, setShowReminderForm] = useState(false);
+  const [transactions, setTransactions] = useState<MoneyEntry[]>([]);
+  const [documents, setDocuments] = useState<DemoDocumentSummary[]>([]);
+  const [profiles, setProfiles] = useState<DemoFamilyProfile[]>([]);
+  const [reminders, setReminders] = useState<DemoReminder[]>([]);
   const [insights, setInsights] = useState<MonthlyInsights | null>(
     () => isDemo ? createEmptyMonthlyInsights() : null,
   );
   const [insightsError, setInsightsError] = useState("");
   const firstName = user.displayName.trim().split(/\s+/)[0] || "there";
   const primaryAction = primaryActions[activeSection];
-  const onExpenseDataChanged = useCallback((monthlyInsights: MonthlyInsights) => {
+  const onExpenseDataChanged = useCallback((monthlyInsights: MonthlyInsights, entries: MoneyEntry[]) => {
     setInsights(monthlyInsights);
+    setTransactions(entries);
     setInsightsError("");
   }, []);
-  const onFamilyCountChanged = useCallback((count: number) => {
-    setFamilyCount(count);
-  }, []);
+  const onDocumentsChanged = useCallback((items: DemoDocumentSummary[]) => setDocuments(items), []);
+  const onProfilesChanged = useCallback((items: DemoFamilyProfile[]) => setProfiles(items), []);
+  const onRemindersChanged = useCallback((items: DemoReminder[]) => setReminders(items), []);
 
   useEffect(() => {
     if (isDemo) {
@@ -112,7 +109,7 @@ export function DashboardHome({
   }, [isDemo]);
 
   return (
-    <div className="flex min-h-screen w-full max-w-none overflow-hidden bg-[#f7f9f7]">
+    <div className="flex min-h-screen w-full max-w-none overflow-x-clip bg-[#f7f9f7]">
       <aside className="hidden w-[244px] shrink-0 flex-col border-r border-[#e8ede9] bg-white px-5 py-6 lg:flex">
         <div className="flex items-center gap-3 px-2">
           <span className="grid size-10 place-items-center rounded-xl bg-[#214d35] text-lg font-semibold text-white">
@@ -191,7 +188,7 @@ export function DashboardHome({
       </aside>
 
       <main className="min-w-0 flex-1">
-        <header className="flex h-[76px] items-center justify-between border-b border-[#e8ede9] bg-white/80 px-5 sm:px-8">
+        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-[#e8ede9] bg-white/95 px-5 sm:px-8 backdrop-blur">
           <div className="flex items-center gap-3 lg:hidden">
             <span className="grid size-9 place-items-center rounded-xl bg-[#214d35] font-semibold text-white">
               L
@@ -264,6 +261,9 @@ export function DashboardHome({
                 if (primaryAction.target === "Family") {
                   setShowFamilyForm(true);
                 }
+                if (primaryAction.target === "Reminders") {
+                  setShowReminderForm(true);
+                }
               }}
               className="flex h-11 items-center gap-2 rounded-full bg-[#214d35] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#193d2a]"
             >
@@ -279,19 +279,27 @@ export function DashboardHome({
                 setActiveSection("Money");
                 setShowExpenseForm(true);
               }}
+              onAddDocument={() => {
+                setActiveSection("Vault");
+                setShowDocumentForm(true);
+              }}
+              onAddReminder={() => {
+                setActiveSection("Reminders");
+                setShowReminderForm(true);
+              }}
               insights={insights}
-              insightsError={
-                isDemo
-                  ? "Demo money activity is temporary and resets when you refresh."
-                  : insightsError
-              }
-              familyCount={familyCount}
+              insightsError={isDemo ? "" : insightsError}
+              transactions={transactions}
+              documents={documents}
+              profiles={profiles}
+              reminders={reminders}
               isDemo={isDemo}
             />
           ) : null}
           <div className={activeSection === "Money" ? "" : "hidden"}>
             <ExpenseManager
               showForm={showExpenseForm}
+              onOpenForm={() => setShowExpenseForm(true)}
               onCloseForm={() => setShowExpenseForm(false)}
               onDataChanged={onExpenseDataChanged}
               isDemo={isDemo}
@@ -303,20 +311,34 @@ export function DashboardHome({
                 isDemo={isDemo}
                 showForm={showDocumentForm}
                 onCloseForm={() => setShowDocumentForm(false)}
+                onDocumentsChanged={onDocumentsChanged}
               />
             </div>
           ) : null}
-          {activeSection === "Reminders" ? (
-            <DocumentExpiryReminders isDemo={isDemo} />
+          {activeSection === "Reminders" || isDemo ? (
+            <div className={activeSection === "Reminders" ? "" : "hidden"}>
+              {isDemo ? (
+                <ReminderManager
+                  isDemo={isDemo}
+                  showForm={showReminderForm}
+                  onOpenForm={() => setShowReminderForm(true)}
+                  onCloseForm={() => setShowReminderForm(false)}
+                  onRemindersChanged={onRemindersChanged}
+                />
+              ) : null}
+              <div className={isDemo ? "mt-5" : ""}>
+                <DocumentExpiryReminders isDemo={isDemo} demoDocuments={documents} />
+              </div>
+            </div>
           ) : null}
           {isDemo || activeSection === "Family" ? (
             <div className={activeSection === "Family" ? "" : "hidden"}>
-              <FamilyProfiles
+              <FamilyProfileManager
                 isDemo={isDemo}
                 showForm={showFamilyForm}
                 onOpenForm={() => setShowFamilyForm(true)}
                 onCloseForm={() => setShowFamilyForm(false)}
-                onCountChanged={onFamilyCountChanged}
+                onProfilesChanged={onProfilesChanged}
               />
             </div>
           ) : null}
@@ -337,6 +359,7 @@ export function DashboardHome({
               key={item.name}
               type="button"
               onClick={() => setActiveSection(item.name)}
+              aria-current={activeSection === item.name ? "page" : undefined}
               className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] ${
                 activeSection === item.name
                   ? "font-semibold text-[#214d35]"
@@ -370,39 +393,84 @@ const demoSectionDescriptions: Record<Exclude<Section, "Overview">, string> = {
 function OverviewContent({
   onNavigate,
   onAddTransaction,
+  onAddDocument,
+  onAddReminder,
   insights,
   insightsError,
-  familyCount,
+  transactions,
+  documents,
+  profiles,
+  reminders,
   isDemo,
 }: {
   onNavigate: (section: Section) => void;
   onAddTransaction: () => void;
+  onAddDocument: () => void;
+  onAddReminder: () => void;
   insights: MonthlyInsights | null;
   insightsError: string;
-  familyCount: number;
+  transactions: MoneyEntry[];
+  documents: DemoDocumentSummary[];
+  profiles: DemoFamilyProfile[];
+  reminders: DemoReminder[];
   isDemo: boolean;
 }) {
+  const month = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
+  const monthlyTransactions = transactions.filter((entry) => entry.date.startsWith(month));
+  const income = insights?.incomeAmountPaise
+    ?? monthlyTransactions.filter((entry) => entry.type === "income").reduce((sum, entry) => sum + entry.amountPaise, 0);
+  const expenses = insights?.totalAmountPaise
+    ?? monthlyTransactions.filter((entry) => entry.type === "expense").reduce((sum, entry) => sum + entry.amountPaise, 0);
+  const net = insights?.netAmountPaise ?? income - expenses;
+  const monthlyCategories = insights?.byCategory ?? [];
+  const recentTransactions = [...transactions]
+    .sort((left, right) => right.date.localeCompare(left.date) ||
+      (right.createdAt ?? "").localeCompare(left.createdAt ?? ""))
+    .slice(0, 5);
+  const pendingReminders = reminders
+    .filter((reminder) => {
+      const status = getReminderStatus(reminder);
+      return status === "Upcoming" || status === "Due";
+    })
+    .sort((left, right) => left.dueDate.localeCompare(right.dueDate));
+  const upcomingReminders = pendingReminders.slice(0, 4);
+  const expiryReminderDocuments = documents
+    .filter((document) => document.isExpiryReminderDue && document.expiryDate)
+    .sort((left, right) => (left.expiryDate ?? "").localeCompare(right.expiryDate ?? ""));
+  const expiringDocuments = expiryReminderDocuments
+    .slice(0, 4);
+  const recentDocuments = [...documents]
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+    .slice(0, 4);
+
   return (
     <>
       <section className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4" aria-label="Overview metrics">
         <MetricCard
-          label="Total expenses"
-          value={insights ? formatMoney(insights.totalAmountPaise) : "—"}
-          detail={insights ? `${insights.expenseCount} this month` : insightsError || "Loading insights"}
+          label="Income this month"
+          value={insights || isDemo ? formatMoney(income) : "—"}
+          detail={insights ? `${insights.incomeCount ?? 0} transactions` : isDemo ? "No income recorded yet" : insightsError || "Loading insights"}
+          icon="↗"
+        />
+        <MetricCard
+          label="Expenses this month"
+          value={insights || isDemo ? formatMoney(expenses) : "—"}
+          detail={insights ? `${insights.expenseCount} transactions` : isDemo ? "No expenses recorded yet" : insightsError || "Loading insights"}
           icon="↘"
         />
-        <MetricCard label="Upcoming payments" value="0" detail="Nothing due soon" icon="◷" />
         <MetricCard
-          label="Vault documents"
-          value="Open"
-          detail={isDemo ? "Temporary file preview; not encrypted" : "Private, encrypted file storage"}
-          icon="▣"
+          label="Net cash flow"
+          value={insights || isDemo ? formatMoney(net) : "—"}
+          detail={net >= 0 ? "Income is higher than expenses" : "Expenses are higher than income"}
+          icon="₹"
         />
         <MetricCard
-          label="Family profiles"
-          value={isDemo ? String(familyCount) : "0"}
-          detail="Profiles in your workspace"
-          icon="◎"
+          label="Upcoming reminders"
+          value={String(pendingReminders.length + expiryReminderDocuments.length)}
+          detail={pendingReminders.length + expiryReminderDocuments.length
+            ? "Manual reminders and document expiry"
+            : "No reminders added"}
+          icon="◷"
         />
       </section>
 
@@ -411,16 +479,16 @@ function OverviewContent({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold text-[#26372c]">Spending overview</h2>
-              <p className="mt-1 text-xs text-[#87938a]">Your monthly expense activity</p>
+              <p className="mt-1 text-xs text-[#87938a]">Category breakdown for this month</p>
             </div>
             <span className="rounded-lg border border-[#e8ede9] px-3 py-1.5 text-xs text-[#68766d]">
-              This month⌄
+              This month
             </span>
           </div>
-          {insights?.byCategory.length ? (
+          {monthlyCategories.length ? (
             <div className="mt-6 space-y-3">
-              {insights.byCategory.slice(0, 5).map((item) => {
-                const share = Math.round(item.amountPaise * 100 / insights.totalAmountPaise);
+              {monthlyCategories.slice(0, 5).map((item) => {
+                const share = expenses > 0 ? Math.round(item.amountPaise * 100 / expenses) : 0;
                 return (
                   <div key={item.category}>
                     <div className="mb-1.5 flex justify-between gap-3 text-xs">
@@ -437,17 +505,17 @@ function OverviewContent({
           ) : (
             <div className="mt-6 flex h-[150px] flex-col items-center justify-center rounded-xl border border-dashed border-[#dfe7e1] bg-[#fbfcfb] px-5 text-center">
               <p className="text-sm font-medium text-[#536158]">
-                {insightsError || "Your spending story starts here"}
+                {insightsError || "No expense categories yet"}
               </p>
               <p className="mt-1 max-w-xs text-xs leading-5 text-[#87938a]">
-                Add a transaction to see current-month totals and category insights.
+                Add an expense to see the current-month category breakdown.
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate("Money")}
+                onClick={onAddTransaction}
                 className="mt-3 text-xs font-semibold text-[#2e6644] hover:underline"
               >
-                Go to Money Manager
+                Add a transaction
               </button>
             </div>
           )}
@@ -468,8 +536,8 @@ function OverviewContent({
               detail="Track money coming in or going out"
               onClick={onAddTransaction}
             />
-            <QuickAction icon="▣" title="Add a document" detail="Keep a file in your vault" onClick={() => onNavigate("Vault")} />
-            <QuickAction icon="◷" title="Create a reminder" detail="Remember an important date" onClick={() => onNavigate("Reminders")} />
+            <QuickAction icon="▣" title="Add a document" detail="Keep a temporary sample in your vault" onClick={onAddDocument} />
+            <QuickAction icon="◷" title="Create a reminder" detail="Remember an important date" onClick={onAddReminder} />
           </div>
         </div>
       </section>
@@ -479,7 +547,7 @@ function OverviewContent({
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-semibold text-[#26372c]">Recent activity</h2>
-              <p className="mt-1 text-xs text-[#87938a]">Latest updates in your workspace</p>
+              <p className="mt-1 text-xs text-[#87938a]">Your latest income and expenses</p>
             </div>
             <button
               type="button"
@@ -489,14 +557,144 @@ function OverviewContent({
               View all
             </button>
           </div>
-          <EmptyState icon="⌁" title="No activity yet" detail="Your recent expenses and updates will show here." />
+          {recentTransactions.length ? (
+            <div className="mt-5 divide-y divide-[#edf1ed]">
+              {recentTransactions.map((entry) => (
+                <div key={entry.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+                    entry.type === "income" ? "bg-[#eaf4ed] text-[#2e6644]" : "bg-[#fbefec] text-[#a44e3d]"
+                  }`} aria-hidden="true">
+                    {entry.type === "income" ? "+" : "−"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-[#34443a]">{entry.note || entry.category}</p>
+                    <p className="mt-1 text-xs text-[#87938a]">{entry.category} · {formatDate(entry.date)}</p>
+                  </div>
+                  <p className={`shrink-0 text-sm font-semibold ${
+                    entry.type === "income" ? "text-[#2e6644]" : "text-[#34443a]"
+                  }`}>
+                    {entry.type === "income" ? "+" : "−"}{formatMoney(entry.amountPaise)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="⌁" title="No activity yet" detail="Your recent income and expenses will appear here." />
+          )}
         </div>
         <div className="rounded-2xl border border-[#e7ece8] bg-white p-5 sm:p-6">
           <div>
             <h2 className="font-semibold text-[#26372c]">Coming up</h2>
             <p className="mt-1 text-xs text-[#87938a]">Upcoming reminders and payments</p>
           </div>
-          <EmptyState icon="◷" title="You’re all clear" detail="New reminders will appear here when you add them." />
+          {upcomingReminders.length || expiringDocuments.length ? (
+            <div className="mt-5 space-y-3">
+              {upcomingReminders.map((reminder) => {
+                const status = getReminderStatus(reminder);
+                return (
+                  <div key={reminder.id} className="flex items-start gap-3 rounded-xl bg-[#fafbfa] p-3">
+                    <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${
+                      status === "Due" ? "bg-[#fbf2e7] text-[#9a5c19]" : "bg-[#edf3ef] text-[#54705d]"
+                    }`} aria-hidden="true">◷</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-[#34443a]">{reminder.title}</p>
+                      <p className="mt-1 text-xs text-[#87938a]">{reminder.category} · {status} {formatDate(reminder.dueDate)}</p>
+                    </div>
+                  </div>
+                );
+              })}
+              {expiringDocuments.map((document) => (
+                <div key={document.id} className="flex items-start gap-3 rounded-xl bg-[#fafbfa] p-3">
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-[#fbf2e7] text-[#9a5c19]" aria-hidden="true">▣</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-[#34443a]">{document.title}</p>
+                    <p className="mt-1 text-xs text-[#87938a]">
+                      Document expiry · {formatExpiryDateStatus(document.expiryDate ?? "")}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              <button type="button" onClick={() => onNavigate("Reminders")} className="text-xs font-semibold text-[#2e6644] hover:underline">
+                View all reminders
+              </button>
+            </div>
+          ) : (
+            <EmptyState icon="◷" title="You’re all clear" detail="New reminders will appear here when you add them." />
+          )}
+        </div>
+      </section>
+
+      <section className="mt-5 grid gap-5 xl:grid-cols-2">
+        <div className="rounded-2xl border border-[#e7ece8] bg-white p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-[#26372c]">Recent documents</h2>
+              <p className="mt-1 text-xs text-[#87938a]">
+                {isDemo ? "Temporary files in this tab only" : "Latest documents in your vault"}
+              </p>
+            </div>
+            <button type="button" onClick={() => onNavigate("Vault")} className="text-xs font-semibold text-[#2e6644] hover:underline">
+              View vault
+            </button>
+          </div>
+          {recentDocuments.length ? (
+            <div className="mt-5 space-y-3">
+              {recentDocuments.map((document) => (
+                <div key={document.id} className="flex items-center gap-3 rounded-xl bg-[#fafbfa] p-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#edf3ef] text-sm text-[#54705d]" aria-hidden="true">▣</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-[#34443a]">{document.title}</p>
+                    <p className="mt-1 text-xs text-[#87938a]">
+                      {document.owner} · {formatFileSize(document.sizeBytes)}
+                      {document.expiryDate ? ` · Expires ${formatDate(document.expiryDate)}` : ""}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="▣" title="No documents yet" detail="Add a PDF or image to see it listed here." />
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-[#e7ece8] bg-white p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-[#26372c]">Family</h2>
+              <p className="mt-1 text-xs text-[#87938a]">{profiles.length} {profiles.length === 1 ? "profile" : "profiles"}</p>
+            </div>
+            <button type="button" onClick={() => onNavigate("Family")} className="text-xs font-semibold text-[#2e6644] hover:underline">
+              Manage family
+            </button>
+          </div>
+          {profiles.length ? (
+            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {profiles.slice(0, 3).map((profile) => (
+                <div key={profile.id} className="flex min-w-0 items-center gap-2 rounded-xl bg-[#fafbfa] p-3">
+                  {profile.photoUrl ? (
+                    <Image
+                      src={profile.photoUrl}
+                      alt=""
+                      width={36}
+                      height={36}
+                      unoptimized
+                      className="size-9 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#dce8df] text-sm font-semibold text-[#214d35]">
+                      {profile.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold text-[#34443a]">{profile.name}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-[#87938a]">{profile.relationship}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="◎" title="No family profiles" detail="Add a profile to see your household summary here." />
+          )}
         </div>
       </section>
     </>
@@ -569,252 +767,32 @@ function EmptyState({ icon, title, detail }: { icon: string; title: string; deta
   );
 }
 
-function FamilyProfiles({
-  isDemo,
-  showForm,
-  onOpenForm,
-  onCloseForm,
-  onCountChanged,
-}: {
-  isDemo: boolean;
-  showForm: boolean;
-  onOpenForm: () => void;
-  onCloseForm: () => void;
-  onCountChanged: (count: number) => void;
-}) {
-  const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
-  const [name, setName] = useState("");
-  const [relationship, setRelationship] = useState("");
-  const [draftPhotoUrl, setDraftPhotoUrl] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const photoUrls = useRef(new Set<string>());
-
-  useEffect(() => () => {
-    for (const url of photoUrls.current) {
-      URL.revokeObjectURL(url);
-    }
-    photoUrls.current.clear();
-  }, []);
-
-  function revokePhoto(url: string) {
-    if (photoUrls.current.delete(url)) {
-      URL.revokeObjectURL(url);
-    }
-  }
-
-  function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (draftPhotoUrl) {
-      revokePhoto(draftPhotoUrl);
-      setDraftPhotoUrl(null);
-    }
-    if (!file) {
-      return;
-    }
-    if (!["image/jpeg", "image/png"].includes(file.type)) {
-      setError("Choose a PNG or JPEG photo.");
-      event.target.value = "";
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Choose a photo smaller than 5 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    photoUrls.current.add(url);
-    setDraftPhotoUrl(url);
-    setError("");
-  }
-
-  function cancelForm() {
-    if (draftPhotoUrl) {
-      revokePhoto(draftPhotoUrl);
-      setDraftPhotoUrl(null);
-    }
-    setName("");
-    setRelationship("");
-    setError("");
-    onCloseForm();
-  }
-
-  function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const profileName = name.trim();
-    if (!profileName) {
-      setError("Enter a name for this profile.");
-      return;
-    }
-
-    const updatedProfiles = [{
-      id: crypto.randomUUID(),
-      name: profileName,
-      relationship: relationship.trim() || "Family member",
-      photoUrl: draftPhotoUrl,
-    }, ...profiles];
-    setProfiles(updatedProfiles);
-    onCountChanged(updatedProfiles.length);
-    setName("");
-    setRelationship("");
-    setDraftPhotoUrl(null);
-    setError("");
-    onCloseForm();
-  }
-
-  function deleteProfile(profile: FamilyProfile) {
-    const updatedProfiles = profiles.filter((item) => item.id !== profile.id);
-    setProfiles(updatedProfiles);
-    onCountChanged(updatedProfiles.length);
-    if (profile.photoUrl) {
-      revokePhoto(profile.photoUrl);
-    }
-  }
-
-  return (
-    <section className="space-y-5">
-      {isDemo ? (
-        <p className="rounded-xl border border-[#e7d9b8] bg-[#fbf6e9] px-4 py-3 text-sm text-[#765f2f]">
-          Family profiles and photos stay in browser memory and disappear when you refresh. Use sample photos only.
-        </p>
-      ) : null}
-      <section className="rounded-2xl border border-[#e7ece8] bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#718077]">Family profiles</p>
-            <h2 className="mt-2 text-xl font-semibold text-[#26372c]">Your household, all in one place</h2>
-            <p className="mt-1 text-sm text-[#78857c]">
-              {isDemo
-                ? "Add a name, relationship, and optional profile photo."
-                : "Family profile management is not available in this prototype."}
-            </p>
-          </div>
-          {isDemo ? (
-            <button
-              type="button"
-              onClick={onOpenForm}
-              className="h-10 rounded-full bg-[#214d35] px-4 text-sm font-semibold text-white hover:bg-[#193d2a]"
-            >
-              + Add a family profile
-            </button>
-          ) : null}
-        </div>
-
-        {showForm && isDemo ? (
-          <form onSubmit={saveProfile} className="mt-5 rounded-xl border border-[#e8ede9] bg-[#fbfcfb] p-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm text-[#536158]">
-                Name
-                <input
-                  required
-                  maxLength={80}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="e.g. Alex Smith"
-                  className="h-11 rounded-xl border border-[#dfe7e1] bg-white px-3 text-[#26372c] outline-none focus:border-[#548265]"
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm text-[#536158]">
-                Relationship
-                <input
-                  maxLength={50}
-                  value={relationship}
-                  onChange={(event) => setRelationship(event.target.value)}
-                  placeholder="e.g. Partner, child, parent"
-                  className="h-11 rounded-xl border border-[#dfe7e1] bg-white px-3 text-[#26372c] outline-none focus:border-[#548265]"
-                />
-              </label>
-              <label className="grid gap-1.5 text-sm text-[#536158] sm:col-span-2">
-                Profile photo (PNG or JPEG, up to 5 MB)
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  onChange={handlePhotoChange}
-                  className="rounded-xl border border-[#dfe7e1] bg-white px-3 py-2 text-sm text-[#536158] file:mr-3 file:rounded-full file:border-0 file:bg-[#edf3ef] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#214d35]"
-                />
-              </label>
-            </div>
-            {draftPhotoUrl ? (
-              <div className="mt-4 flex items-center gap-3">
-                <Image
-                  src={draftPhotoUrl}
-                  alt="Selected family profile preview"
-                  width={56}
-                  height={56}
-                  unoptimized
-                  className="size-14 rounded-full object-cover"
-                />
-                <span className="text-xs text-[#718077]">Photo preview</span>
-              </div>
-            ) : null}
-            {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
-            <div className="mt-4 flex gap-3">
-              <button
-                type="submit"
-                className="h-10 rounded-full bg-[#214d35] px-4 text-sm font-semibold text-white hover:bg-[#193d2a]"
-              >
-                Save profile
-              </button>
-              <button
-                type="button"
-                onClick={cancelForm}
-                className="h-10 rounded-full border border-[#dfe7e1] px-4 text-sm font-medium text-[#536158] hover:bg-white"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : null}
-
-        {profiles.length ? (
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {profiles.map((profile) => (
-              <article key={profile.id} className="flex items-center gap-3 rounded-xl border border-[#edf1ed] p-4">
-                {profile.photoUrl ? (
-                  <Image
-                    src={profile.photoUrl}
-                    alt={`${profile.name} profile`}
-                    width={48}
-                    height={48}
-                    unoptimized
-                    className="size-12 rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="grid size-12 place-items-center rounded-full bg-[#edf3ef] font-semibold text-[#214d35]">
-                    {profile.name.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#34443a]">{profile.name}</p>
-                  <p className="mt-1 text-xs text-[#87938a]">{profile.relationship}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => deleteProfile(profile)}
-                  aria-label={`Delete ${profile.name} profile`}
-                  className="rounded-lg px-2 py-1 text-xs text-[#87938a] hover:bg-red-50 hover:text-red-700"
-                >
-                  Delete
-                </button>
-              </article>
-            ))}
-          </div>
-        ) : !showForm ? (
-          <p className="mt-5 rounded-xl bg-[#fafbfa] px-4 py-5 text-sm text-[#87938a]">
-            {isDemo ? "No family profiles yet. Add one to get started." : "No profiles have been added."}
-          </p>
-        ) : null}
-      </section>
-    </section>
-  );
-}
-
 function formatMoney(amountPaise: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(amountPaise / 100);
+}
+
+function formatDate(value: string) {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString();
+}
+
+function formatFileSize(bytes: number) {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatExpiryDateStatus(expiryDate: string) {
+  const daysUntilExpiry = getDaysUntilExpiry(expiryDate);
+  return daysUntilExpiry < 0
+    ? `Expired ${Math.abs(daysUntilExpiry)} ${Math.abs(daysUntilExpiry) === 1 ? "day" : "days"} ago`
+    : daysUntilExpiry === 0
+      ? "Expires today"
+      : `Expires in ${daysUntilExpiry} ${daysUntilExpiry === 1 ? "day" : "days"}`;
 }
 
 async function fetchMonthlyInsights(): Promise<MonthlyInsights> {
@@ -830,11 +808,15 @@ async function fetchMonthlyInsights(): Promise<MonthlyInsights> {
 }
 
 function createEmptyMonthlyInsights(): MonthlyInsights {
-  const month = new Date().toISOString().slice(0, 7);
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   return {
     month: `${month}-01`,
     totalAmountPaise: 0,
     expenseCount: 0,
     byCategory: [],
+    incomeAmountPaise: 0,
+    incomeCount: 0,
+    netAmountPaise: 0,
   };
 }

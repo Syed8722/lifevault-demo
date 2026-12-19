@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
+import type { DemoDocumentSummary } from "@/components/demo-types";
 
 type VaultDocument = {
   id: string;
@@ -21,6 +23,7 @@ type VaultDocumentManagerProps = {
   isDemo: boolean;
   showForm: boolean;
   onCloseForm: () => void;
+  onDocumentsChanged: (documents: DemoDocumentSummary[]) => void;
 };
 
 const maxFileSizeBytes = 10 * 1024 * 1024;
@@ -29,6 +32,7 @@ export function VaultDocumentManager({
   isDemo,
   showForm,
   onCloseForm,
+  onDocumentsChanged,
 }: VaultDocumentManagerProps) {
   const [documents, setDocuments] = useState<VaultDocument[]>([]);
   const [loading, setLoading] = useState(!isDemo);
@@ -38,7 +42,26 @@ export function VaultDocumentManager({
   const [reminderOverrideInputs, setReminderOverrideInputs] =
     useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [expiryFilter, setExpiryFilter] = useState("all");
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const demoObjectUrls = useRef(new Set<string>());
+
+  useEffect(() => {
+    onDocumentsChanged(documents.map((document) => ({
+      id: document.id,
+      title: document.title,
+      fileName: document.fileName,
+      contentType: document.contentType,
+      sizeBytes: document.sizeBytes,
+      owner: "You",
+      issueDate: document.activeFrom,
+      expiryDate: document.expiryDate,
+      createdAt: document.createdAt,
+      isExpiryReminderDue: document.isExpiryReminderDue,
+    })));
+  }, [documents, onDocumentsChanged]);
 
   useEffect(() => () => {
     for (const url of demoObjectUrls.current) {
@@ -294,6 +317,20 @@ export function VaultDocumentManager({
     }
   }
 
+  const filteredDocuments = documents.filter((document) => {
+    const query = search.trim().toLocaleLowerCase();
+    const matchesSearch = !query ||
+      document.title.toLocaleLowerCase().includes(query) ||
+      document.fileName.toLocaleLowerCase().includes(query);
+    const matchesType = typeFilter === "all" || document.contentType === typeFilter;
+    const isExpired = document.expiryDate !== null && getDaysUntilExpiry(document.expiryDate) < 0;
+    const matchesExpiry = expiryFilter === "all" ||
+      (expiryFilter === "expired" && isExpired) ||
+      (expiryFilter === "has-expiry" && document.expiryDate !== null) ||
+      (expiryFilter === "no-expiry" && document.expiryDate === null);
+    return matchesSearch && matchesType && matchesExpiry;
+  });
+
   return (
     <div className="space-y-5">
       {isDemo ? (
@@ -388,7 +425,7 @@ export function VaultDocumentManager({
       ) : null}
 
       <section className="rounded-2xl border border-[#e7ece8] bg-white p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-semibold text-[#26372c]">Your documents</h2>
             <p className="mt-1 text-xs text-[#87938a]">
@@ -406,11 +443,49 @@ export function VaultDocumentManager({
             </button>
           ) : null}
         </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <label className="grid gap-1 text-xs text-[#718077]">
+            Search documents
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Name or file name"
+              className="h-10 min-w-0 rounded-xl border border-[#dfe7e1] px-3 text-sm text-[#26372c] outline-none focus:border-[#548265]"
+            />
+          </label>
+          <label className="grid gap-1 text-xs text-[#718077]">
+            File type
+            <select
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              className="h-10 min-w-0 rounded-xl border border-[#dfe7e1] bg-white px-3 text-sm text-[#26372c] outline-none focus:border-[#548265]"
+            >
+              <option value="all">All types</option>
+              <option value="application/pdf">PDF</option>
+              <option value="image/png">PNG</option>
+              <option value="image/jpeg">JPEG</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs text-[#718077]">
+            Expiry
+            <select
+              value={expiryFilter}
+              onChange={(event) => setExpiryFilter(event.target.value)}
+              className="h-10 min-w-0 rounded-xl border border-[#dfe7e1] bg-white px-3 text-sm text-[#26372c] outline-none focus:border-[#548265]"
+            >
+              <option value="all">All documents</option>
+              <option value="has-expiry">Has expiry date</option>
+              <option value="expired">Expired</option>
+              <option value="no-expiry">No expiry date</option>
+            </select>
+          </label>
+        </div>
         {loading ? (
           <p className="mt-5 text-sm text-[#87938a]">Loading documents…</p>
-        ) : documents.length ? (
+        ) : filteredDocuments.length ? (
           <div className="mt-4 divide-y divide-[#edf1ed]">
-            {documents.map((document) => (
+            {filteredDocuments.map((document) => (
               <article key={document.id} className="flex flex-wrap items-center gap-3 py-4">
                 <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#edf3ef] text-[#54705d]">▣</div>
                 <div className="min-w-0 flex-1">
@@ -419,17 +494,25 @@ export function VaultDocumentManager({
                     {isDemo ? <span className="ml-2 text-[10px] font-semibold uppercase text-[#9a6b27]">Demo</span> : null}
                   </p>
                   <p className="mt-1 truncate text-xs text-[#87938a]">
-                    {document.fileName} · {formatBytes(document.sizeBytes)} · {new Date(document.createdAt).toLocaleDateString()}
+                    {document.fileName} · {document.contentType.split("/")[1]?.toUpperCase()} · {formatBytes(document.sizeBytes)}
+                  </p>
+                  <p className="mt-1 text-xs text-[#718077]">
+                    Owner: You · Added {formatDate(document.createdAt.slice(0, 10))}
                   </p>
                   {document.activeFrom || document.expiryDate ? (
                     <p className="mt-1 text-xs text-[#718077]">
-                      {document.activeFrom ? `Active from ${formatDate(document.activeFrom)}` : ""}
-                      {document.activeFrom && document.expiryDate ? " · " : ""}
-                      {document.expiryDate ? `Expires ${formatDate(document.expiryDate)}` : ""}
+                      {document.activeFrom ? `Issue date ${formatDate(document.activeFrom)}` : "Issue date not set"}
+                      {document.expiryDate ? ` · Expires ${formatDate(document.expiryDate)}` : ""}
                     </p>
-                  ) : null}
-                  {document.isExpiryReminderDue ? (
-                    <p className="mt-1 text-xs font-semibold text-[#9a5c19]">
+                  ) : (
+                    <p className="mt-1 text-xs text-[#718077]">Issue and expiry dates not set</p>
+                  )}
+                  {document.expiryDate ? (
+                    <p className={`mt-1 text-xs font-semibold ${
+                      getDaysUntilExpiry(document.expiryDate) < 0 || document.isExpiryReminderDue
+                        ? "text-[#9a5c19]"
+                        : "text-[#718077]"
+                    }`}>
                       {formatExpiryStatus(document.expiryDate)}
                     </p>
                   ) : null}
@@ -473,6 +556,14 @@ export function VaultDocumentManager({
                 >
                   View
                 </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewId((current) => current === document.id ? null : document.id)}
+                  aria-expanded={previewId === document.id}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-[#2e6644] hover:bg-[#f1f6f2]"
+                >
+                  {previewId === document.id ? "Close preview" : "Preview"}
+                </button>
                 <a
                   href={document.demoUrl ?? `/api/vault/documents/${document.id}/content`}
                   download={document.demoUrl ? document.fileName : undefined}
@@ -489,14 +580,40 @@ export function VaultDocumentManager({
                 >
                   {deletingId === document.id ? "Deleting…" : "Delete"}
                 </button>
+                {previewId === document.id ? (
+                  <div className="basis-full overflow-hidden rounded-xl border border-[#e7ece8] bg-[#f7f9f7] p-2">
+                    {document.contentType === "application/pdf" ? (
+                      <iframe
+                        title={`Preview of ${document.title}`}
+                        src={document.demoUrl ?? `/api/vault/documents/${document.id}/view`}
+                        className="h-[420px] w-full rounded-lg bg-white"
+                      />
+                    ) : document.demoUrl ? (
+                      <Image
+                        src={document.demoUrl}
+                        alt={`Preview of ${document.title}`}
+                        width={1000}
+                        height={700}
+                        unoptimized
+                        className="mx-auto max-h-[420px] w-auto max-w-full object-contain"
+                      />
+                    ) : (
+                      <p className="p-4 text-sm text-[#718077]">
+                        Preview is not available here. Use View to open this document.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </article>
             ))}
           </div>
         ) : (
           <p className="mt-5 rounded-xl bg-[#fafbfa] px-4 py-5 text-sm text-[#87938a]">
-            {isDemo
-              ? "No demo files yet. Add a sample PDF, PNG, or JPEG to preview it temporarily in this tab."
-              : "No documents yet. Upload a PDF, PNG, or JPEG to start building your private vault."}
+            {documents.length
+              ? "No documents match these search and filter settings."
+              : isDemo
+                ? "No demo files yet. Add a sample PDF, PNG, or JPEG to preview it temporarily in this tab."
+                : "No documents yet. Upload a PDF, PNG, or JPEG to start building your private vault."}
           </p>
         )}
       </section>
