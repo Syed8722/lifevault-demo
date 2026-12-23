@@ -1,0 +1,9 @@
+{
+  // Static files only: no Worker code, bindings or secrets.
+  "name": "lifevault-demo",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "404-page"
+  }
+}
