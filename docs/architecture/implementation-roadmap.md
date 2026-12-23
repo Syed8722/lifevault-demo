@@ -1,5 +1,12 @@
 # Implementation Roadmap
 
+> **Status, 23 December 2026.** Phase 1, the web client (Phase 4), income, budgets, repeating bills,
+> receipts, family profiles, backup and restore, and CSV import are implemented, with PostgreSQL
+> tests. The Android prototype now builds and its unit tests pass, but the rest of Phase 2 is open.
+> Offline sync, live Google Cloud validation, distributed rate limiting, malware scanning, and
+> document key recovery also remain open. The assessment below is the original baseline, kept for
+> history; many of its statements are no longer current.
+
 ## Assessment summary
 
 ### Existing implementation
@@ -131,7 +138,7 @@
 
 - Add one feature vertical at a time with migrations, tenant tests, audit policy, retention, backup,
   and offline behavior.
-- Sharing remains out of MVP and requires explicit product approval plus a membership/RLS redesign.
+- Sharing a file is built: an encrypted PDF made in the owner's browser. Shared access remains out of MVP and requires explicit product approval plus a membership/RLS redesign.
 
 ## First runnable backend milestone
 

@@ -13,9 +13,8 @@ and a coarse audit event.
 missing account or wrong password. Unknown users follow a dummy password-hash verification path.
 Passwords must be at least 12 characters and no more than 128 characters.
 
-Email verification and password reset are intentionally deferred. Password accounts are marked
-unverified; if a user forgets their password, there is no recovery path in this milestone. Do not
-store irreplaceable production data in an account until verification and recovery are implemented.
+Password accounts start unverified. Verification and reset use single-use, one-hour tokens stored
+only as hashes. A reset revokes every existing session.
 
 ## Optional Google login
 
@@ -39,7 +38,7 @@ ID token is not accepted as a LifeVault API session token.
   in-process limiter. Behind a shared proxy this is not a suitable production identity/rate-limit
   strategy; use trusted client identity and distributed/per-account throttling.
 - No refresh-token rotation, device/session management UI, account deletion, or global revocation
-  workflow is implemented yet. Password reset and email verification are also unimplemented.
+  workflow is implemented yet.
 - Android must store the token using platform-protected storage. A web client must use a server-side
   session/BFF with HttpOnly, Secure, SameSite cookies; do not put bearer tokens in local storage.
 
@@ -50,7 +49,8 @@ The server creates claims only from the looked-up session record. `UserId`, `Wor
 actor or workspace scope. Route object IDs remain untrusted references; EF owner filters and RLS
 must both constrain the lookup, returning 404 for inaccessible objects.
 
-MVP has no role claims, invitations, sharing, or client-selected workspace. Future collaboration
+MVP has no role claims, invitations, shared workspaces, or client-selected workspace. The family copy is a
+file the owner makes and sends; it grants no access. Future collaboration
 must add server-managed membership/role records and authorize every operation using membership,
 with equivalent RLS policy tests.
 
@@ -63,7 +63,7 @@ object existence. Database/provider failures are not converted into a successful
 
 ## Outstanding hardening
 
-Add email verification, password reset with short-lived single-use tokens, stronger distributed
+Add stronger distributed
 rate-limiting, Google token abuse controls, client-specific web cookie/CSRF handling, session
-revocation screens, and end-to-end tests against PostgreSQL and Google's production verifier before
-launch.
+revocation screens, and end-to-end tests against Google's production verifier before launch. Password
+sign-in, verification and reset are already tested against PostgreSQL.

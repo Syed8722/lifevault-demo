@@ -4,20 +4,23 @@
 
 `backend/LifeVault.sln` targets .NET 10:
 
-- `LifeVault.Domain`: user, workspace, session and audit entities plus identity interfaces.
+- `LifeVault.Domain`: account, money, reminder, family and document entities plus identity interfaces.
 - `LifeVault.Infrastructure`: EF Core `AppDbContext`, Npgsql configuration, Google ID-token
   validation, PostgreSQL migration/RLS policies, encrypted document storage abstractions, local
   AES-GCM key wrapping, Cloud KMS, and private GCS providers.
 - `LifeVault.Api`: minimal HTTP API, password registration/login and optional Google login, opaque
-  bearer session authentication, request actor, owner-scoped expense/document endpoints, and
-  transaction-scoped PostgreSQL context.
-- `LifeVault.Api.Tests`: WebApplicationFactory tests with a deterministic fake Google validator and
-  EF in-memory persistence.
+  bearer session authentication, request actor, owner-scoped feature endpoints, backup,
+  restore and import, and transaction-scoped PostgreSQL context.
+- `LifeVault.Api.Tests`: WebApplicationFactory tests with a deterministic fake Google validator. The
+  main scenarios run with EF in-memory persistence and, when configured, on PostgreSQL.
 
 The API references Infrastructure and Domain; Infrastructure references Domain. Domain does not
 depend on HTTP or EF Core.
 
 ## Implemented routes
+
+This table covers identity and documents. See the API documentation for
+expenses, income, budgets, reminders, family, backup and import.
 
 | Route | Access | Behavior |
 |---|---|---|
@@ -81,22 +84,19 @@ development or tests.
 
 ## Migrations and deployment
 
-Migrations create identity/workspace/session/audit, expense, and vault-document tables with RLS
-policies, plus the fixed workspace default and per-document reminder override. Startup migration execution is enabled only in Development. Production migrations must
+Migrations create every table with its RLS policy. Startup migration execution is enabled only in Development. Production migrations must
 run as a controlled deployment step with a migration-capable role. The API runtime role must be a
 non-superuser, non-table-owner role without `BYPASSRLS`.
 
-Identity, expense, document, validity-date, and reminder migrations are applied to local PostgreSQL.
-Document encryption uses local storage in development; GCS/KMS providers still require live
-verification. A model snapshot and a
-PostgreSQL-backed CI integration test are required before production changes to the schema.
+The PostgreSQL tests apply every migration, check that the model and migrations match, and check that
+every table forces RLS. Document encryption uses local storage in development; GCS/KMS providers still
+require live verification.
 
 ## First runnable milestone
 
-The foundation builds and the API test suite covers password auth, expense isolation, encrypted
-document round-trip, upload validation, the 30-day expiry reminder default and document overrides,
-and cross-workspace document access using EF InMemory. Reminders are calculated in-app when the user
+The API test suite covers password auth, workspace isolation, encrypted documents and receipts,
+settling bills, backup and restore, and CSV import. Reminders are calculated in-app when the user
 loads the Reminders section; no push, email, or background scheduler is configured. To
 run the API end-to-end, use local PostgreSQL, create a local document encryption key in user-secrets,
 and use the web sign-up form. To enable Google sign-in, additionally set a real OAuth client ID and
-test with a real Google ID token. PostgreSQL RLS and cloud-provider paths are not yet live-validated.
+test with a real Google ID token. Cloud-provider paths are not yet live-validated.

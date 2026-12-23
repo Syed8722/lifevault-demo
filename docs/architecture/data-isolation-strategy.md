@@ -31,9 +31,9 @@ than authorized only after loading a row.
 
 ## Database layer
 
-Migrations enable and force RLS on `app_users`, `workspaces`, `app_sessions`, `audit_events`,
-`expenses`, and `vault_documents`. `set_config` with transaction-local scope installs actor context
-after authentication and before endpoint execution. Login sets only the verified Google subject;
+Migrations enable and force RLS on every application table. `set_config` with transaction-local scope installs actor context
+after authentication and before endpoint execution. Password login and account recovery set only the
+normalized email. Google login sets the verified Google subject and email;
 session lookup sets only the hash derived from the presented token.
 
 Vault APIs never accept a workspace ID from the caller. Document rows use EF workspace filters and
@@ -53,6 +53,14 @@ Every future tenant-owned table must:
 The API's DB role must not be a superuser, table owner unless `FORCE ROW LEVEL SECURITY` is enabled,
 or have `BYPASSRLS`. The migration role is separate from the runtime role.
 
+## Household records and the family copy
+
+Foreign keys ignore row-level security. Record owners and record-to-document links therefore use foreign
+keys that include `WorkspaceId`, so PostgreSQL itself refuses a link between two accounts.
+
+"Share with family" is not collaboration. The owner's browser builds an encrypted PDF from data the owner
+can already read. It grants no access, creates no link, and nothing about it is stored on the server.
+
 ## Future collaboration
 
 Do not reinterpret family profiles as workspace memberships. If sharing is approved later, add
@@ -62,7 +70,10 @@ removal, role downgrade, stale sessions, and cross-workspace object references.
 
 ## Verification state
 
-The API suite verifies owner isolation through EF filters and document encryption behavior using
-EF InMemory. Identity/expense RLS was previously verified manually against the local non-bypass
-PostgreSQL role; the newer document RLS migration still needs live verification. Treat database
-isolation as incomplete until repeatable RLS integration and pooled-connection tests pass.
+The PostgreSQL tests run the main API scenarios as a role without superuser or `BYPASSRLS` rights.
+They also use direct SQL to attempt cross-workspace reads, updates, deletes and inserts, check that
+context does not outlive its transaction, and fail if any table does not force RLS. They are skipped
+unless a database is configured. They run in CI, but have not yet run against Cloud SQL.
+
+In local development the application role applies migrations, so it owns the tables and could turn RLS
+off. Production should apply migrations with a separate role, as described above.

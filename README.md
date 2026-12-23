@@ -21,7 +21,7 @@ personal or financial details.
 
 - `site/`: the built demo, exactly as published. The files are generated, so they are not meant to be edited.
 - `wrangler.jsonc`: the Cloudflare settings for hosting those files.
-- `docs/`: design notes from an earlier version. The design page linked above is the current one.
+- `docs/`: the [high-level design](./docs/high-level-design.md) and more detailed architecture documents.
 
 The full app has a .NET API, a PostgreSQL database and a Next.js web app. Its source is in a private repository.
 

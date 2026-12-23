@@ -18,7 +18,7 @@
   generic login failures, and no password in logs.
 - A unique Google subject, private workspace per user, opaque hashed sessions, expiry and revocation.
 - Owner-scoped EF filters and transaction-scoped PostgreSQL context.
-- PostgreSQL RLS policies for identity, workspaces, sessions, audits, expenses, and vault documents.
+- PostgreSQL RLS policies on every application table.
 - Coarse audit events for login, session revocation, expense changes, and document create/download/
   delete; no tokens, file contents, or request-body fields in event details.
 - Document bytes use a random per-file AES-256-GCM data key. Authenticated additional data binds both
@@ -31,11 +31,8 @@
 - Android manifest disables automatic backup; encrypted database key wrapping exists in the Android
   foundation, but recovery/account isolation is not complete.
 
-These are implementation claims, not production assurance. The reminder migration has been applied
-to local PostgreSQL; document encryption and reminder behavior have API tests, but automated API
-tests use EF InMemory and do not exercise PostgreSQL RLS. Email
-verification and password recovery are not implemented; password users are unverified and cannot
-recover an account after losing its password.
+These are implementation claims, not production assurance. The PostgreSQL suite described in the
+testing guide covers RLS, account recovery, receipts, backup and import.
 
 ## Required before production
 
@@ -43,15 +40,12 @@ recover an account after losing its password.
   secrets. Never bake secrets into images or source.
 - Use Cloud Run-to-Cloud SQL private connectivity, TLS at ingress, least-privilege service accounts,
   restricted ingress, and a non-superuser database runtime role without `BYPASSRLS`.
-- Prove RLS with a real PostgreSQL integration suite, including direct SQL, writes, transaction
-  rollback, pooling, and negative-context cases.
+- Run the PostgreSQL RLS suite against the deployed database role (CI already runs it on a test database).
 - Add rate limits on authentication, request/body limits, security headers, dependency scanning,
   vulnerability patching, and abuse monitoring.
 - Replace the current process-local authentication limiter with production controls that use
   correctly trusted client identity and per-account throttling; the Next.js proxy makes naive source
   IP limits unsuitable for a multi-user deployment.
-- Implement email verification and single-use password reset tokens before users rely on password
-  accounts for important records. Do not store plaintext or reversible passwords.
 - Ensure application, proxy, tracing, and database logs never capture Authorization headers, raw
   Google ID tokens, session tokens, document contents, filenames, or financial payloads.
 - Add audit event retention/immutability controls and test audit coverage of all sensitive actions.
@@ -66,6 +60,8 @@ recover an account after losing its password.
   downloaded or opened. Current type checks are not malware detection.
 - Decide whether document titles and original file names need encryption; these metadata fields are
   currently stored in PostgreSQL as plaintext.
+- Protect exported backups: the ZIP is not encrypted, and restoring one briefly writes it to a
+  temporary file on the API server.
 - Configure Cloud SQL backups/PITR and perform restore drills; backups are not a substitute for
   user-level encrypted recovery.
 

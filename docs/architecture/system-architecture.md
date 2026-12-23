@@ -2,13 +2,14 @@
 
 ## Scope and status
 
-The product has one Android client, one web client, and one modular-monolith API. Both online
-clients use the same backend. Android keeps its encrypted Room database as its local source of truth
+The product has a web client and one modular-monolith API. An Android client is planned; `app/` holds
+a prototype that does not connect to the API. In the target design below, both clients use the same
+backend, and Android keeps its encrypted Room database as its local source of truth
 and synchronizes when connectivity returns. PostgreSQL on Cloud SQL is the shared server-side source
 of truth. Google Sheets is not a primary database or a required synchronization dependency.
 
-The working web slice includes identity, private workspace provisioning, expenses/insights, and an
-encrypted document vault. Android account isolation/offline sync, document key recovery, and
+The working web app includes sign-in, expenses, income, budgets, reminders, family profiles, an
+encrypted document vault with receipts, backup and restore, and CSV import. Android account isolation/offline sync, document key recovery, and
 production GCP deployment are not complete.
 
 ## Context
@@ -29,7 +30,7 @@ trusting a Google email, a client-supplied user ID, or a workspace ID.
 ## Repository shape
 
 ```text
-app/                                      Existing Android app module (preserved)
+app/                                      Android prototype
 backend/
   LifeVault.sln
   src/
@@ -65,7 +66,7 @@ ownership, or isolation requirement warrants that cost.
 
 MVP has one private workspace per authenticated person. Family member profiles are records inside
 that workspace, not login identities and not workspace members. Invitations and shared workspaces
-are excluded.
+are excluded. The family copy is an encrypted PDF the owner makes in the browser and sends themselves.
 
 The workspace is currently owned by one user, with a unique owner constraint. Future sharing should
 introduce explicit membership/role records and derive access from server-side membership; it must
@@ -76,7 +77,7 @@ not weaken owner filtering or make client-supplied workspace IDs authoritative.
 Android writes locally first and queues immutable, idempotent changes for API synchronization.
 Server mutations need stable IDs, versions, tombstones, conflict detection, and a durable outbox.
 Sync endpoints must authorize a user/workspace before applying a batch and commit data plus sync
-cursor atomically. Conflict behavior and backup/restore have not yet been implemented or finalized.
+cursor atomically. Conflict behavior and Android backup/restore have not yet been implemented or finalized.
 
 ## Hosting direction
 
